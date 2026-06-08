@@ -208,6 +208,24 @@ func (o OSEndpoint) IsDefault() bool {
 // Edit - Edit something
 func (o OSEndpoint) Edit(func(cmdline string) string) {}
 
+// consoleParams reads /proc/cmdline and returns any console= or earlyprintk= parameters found.
+func consoleParams() string {
+	data, err := os.ReadFile("/proc/cmdline")
+	if err != nil {
+		return ""
+	}
+	var params []string
+	for _, p := range strings.Fields(strings.TrimSpace(string(data))) {
+		if strings.HasPrefix(p, "console=") {
+			params = append(params, p)
+		}
+		if strings.HasPrefix(p, "earlyprintk=") {
+			params = append(params, p)
+		}
+	}
+	return strings.Join(params, " ")
+}
+
 // indexOf - Returns index of an element in an array
 func indexOf(element string, data []string) int {
 	for k, v := range data {
@@ -286,6 +304,15 @@ func main() {
 		OSEntriesInMenu = append(OSEntriesInMenu, strings.Title(k))
 	}
 
+	// Build the common cmdline prefix from the current kernel's console= params.
+	consoleCmdline := consoleParams()
+	var cmdlineBase string
+	if consoleCmdline != "" {
+		cmdlineBase = consoleCmdline + " ip=dhcp initrd=initrd "
+	} else {
+		cmdlineBase = "earlyprintk=ttyS0,115200 console=ttyS0,115200 ip=dhcp initrd=initrd "
+	}
+
 	for _, entry := range filesystemList {
 		// Define menu entry and fill with data
 		var OSEntry OSEndpoint
@@ -322,11 +349,9 @@ func main() {
 		// Set specific cmdline if defined or resort to generic cmdline
 		_, found := OSCommandline[OSEntry.OS]
 		if found {
-			OSEntry.Commandline = "earlyprintk=ttyS0,115200 console=ttyS0,115200 ip=dhcp initrd=initrd " +
-				fmt.Sprintf(OSCommandline[OSEntry.OS], OSEntry.Filesystem)
+			OSEntry.Commandline = cmdlineBase + fmt.Sprintf(OSCommandline[OSEntry.OS], OSEntry.Filesystem)
 		} else {
-			OSEntry.Commandline = "earlyprintk=ttyS0,115200 console=ttyS0,115200 ip=dhcp initrd=initrd " +
-				fmt.Sprintf("boot=casper netboot=url url=%s", OSEntry.Filesystem)
+			OSEntry.Commandline = cmdlineBase + fmt.Sprintf("boot=casper netboot=url url=%s", OSEntry.Filesystem)
 		}
 		// Store each fully configured endpoint
 		OSEndpoints = append(OSEndpoints, OSEntry)
